@@ -70,6 +70,8 @@ class MeasurementService : Service() {
                 config.calibration?.points?.forEach { point ->
                     putExtra("speedAt${point.rpm.toInt()}", point.speedKmh)
                 }
+                config.ambientTemperatureC?.let { putExtra("ambientTemp", it) }
+                config.ambientPressureMbar?.let { putExtra("ambientPressure", it) }
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -114,6 +116,8 @@ class MeasurementService : Service() {
             gear = gearExtra.takeIf { it > 0 },
             tyreSize = intent.getStringExtra("tyre"),
             calibration = points.takeIf { it.size >= 2 }?.let { RpmCalibration(it) },
+            ambientTemperatureC = intent.getDoubleExtra("ambientTemp", Double.NaN).takeIf { it.isFinite() },
+            ambientPressureMbar = intent.getDoubleExtra("ambientPressure", Double.NaN).takeIf { it.isFinite() },
         ).validate()
 
         startForegroundWithNotification()

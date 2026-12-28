@@ -34,6 +34,8 @@ data class SetupState(
     val gear: String = "",
     val tyre: String = "",
     val calibration: RpmCalibration? = null,
+    val ambientTemperature: String = "",
+    val ambientPressure: String = "",
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,12 +66,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun currentConfiguration(): RunConfiguration? = try {
+        val ambientTemp = mutableSetup.value.ambientTemperature.replace(',', '.').toDoubleOrNull()
+        val ambientPressure = mutableSetup.value.ambientPressure.replace(',', '.').toDoubleOrNull()
         RunConfiguration(
             vehicleName = mutableSetup.value.vehicle.trim(),
             massKg = mutableSetup.value.mass.replace(',', '.').toDouble(),
             gear = mutableSetup.value.gear.toIntOrNull(),
             tyreSize = mutableSetup.value.tyre.trim(),
             calibration = mutableSetup.value.calibration,
+            ambientTemperatureC = ambientTemp,
+            ambientPressureMbar = ambientPressure,
         ).validate()
     } catch (e: Exception) {
         mutableMessage.value = e.message

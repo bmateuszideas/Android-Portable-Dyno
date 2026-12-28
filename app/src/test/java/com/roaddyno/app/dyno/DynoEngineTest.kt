@@ -108,6 +108,28 @@ class DynoEngineTest {
     }
 
     @Test
+    fun din70020CorrectionAppliedToCorrectedValues() {
+        val cfg = config().copy(ambientTemperatureC = 5.0, ambientPressureMbar = 1013.0)
+        val result = DynoEngine().analyze(syntheticRun(), cfg)
+        val k = Din70020.correctionFactor(1013.0, 5.0)
+        assertNotNull(result.din70020Factor)
+        assertEquals(k, result.din70020Factor!!, 1e-12)
+        assertTrue(k < 1.0) // cold air: measured power is already high, norm factor < 1
+        val point = result.points.first { it.correctedTorqueNm != null }
+        assertEquals(point.correctedTorqueNm!! * k, point.dinCorrectedTorqueNm!!, 1e-6)
+        assertEquals(result.peakCorrectedTorqueNm!! * k, result.peakCorrectedTorqueNmDin!!, 1e-6)
+        assertEquals(result.peakCorrectedPowerKw!! * k, result.peakCorrectedPowerKwDin!!, 1e-6)
+    }
+
+    @Test
+    fun noAmbientDataMeansNoDinCorrection() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        assertNull(result.din70020Factor)
+        assertNull(result.peakCorrectedTorqueNmDin)
+        assertNull(result.peakCorrectedPowerKwDin)
+    }
+
+    @Test
     fun rejectsInvalidMass() {
         try {
             DynoEngine().analyze(syntheticRun(), config().copy(massKg = -1.0))

@@ -29,6 +29,7 @@ An Android road dyno: it measures engine torque/power during real driving using 
 4. RPM comes only from the gear-ratio calibration (`RPM = k · speed`), never from an arbitrary offset at standstill.
 5. One START/STOP = one pull (accelerate → clutch → coast). Reject recordings containing multiple pulls or gaps crossing the run.
 6. Note: the legacy seed `DynoEngine` computes torque from power (`M = P · 60 / (2πn)`) — when rewriting from scratch, invert this chain (torque first, then `P = M · ω`).
+7. **DIN 70020 correction** (`dyno/Din70020.kt`): reference atmosphere 1013 mbar / 20 °C / dry air (no humidity term); factor `k = (1013/p) · (T/293)^0.5`, applied as `P_norm = k · P_measured` to the **corrected (engine) torque and power only**, never to raw samples or wheel values. Ambient temperature/pressure are user inputs stored with the session; without them no DIN values are produced.
 
 ## Testing
 

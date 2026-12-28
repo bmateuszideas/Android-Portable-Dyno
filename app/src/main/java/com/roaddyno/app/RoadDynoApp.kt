@@ -12,7 +12,9 @@ import kotlinx.coroutines.launch
 class RoadDynoApp : Application() {
 
     val database by lazy {
-        Room.databaseBuilder(this, RoadDynoDatabase::class.java, "portable_dyno.db").build()
+        Room.databaseBuilder(this, RoadDynoDatabase::class.java, "portable_dyno.db")
+            .addMigrations(RoadDynoDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val repository by lazy { MeasurementRepository(database) }

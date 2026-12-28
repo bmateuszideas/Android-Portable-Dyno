@@ -87,6 +87,18 @@ fun SetupScreen(viewModel: MainViewModel, onOpenCalibration: () -> Unit) {
             label = { Text("Rozmiar opony, np. 225/45 R17") },
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(
+            value = setup.ambientTemperature,
+            onValueChange = { viewModel.updateSetup { s -> s.copy(ambientTemperature = it) } },
+            label = { Text("Temperatura otoczenia [°C] (DIN 70020)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = setup.ambientPressure,
+            onValueChange = { viewModel.updateSetup { s -> s.copy(ambientPressure = it) } },
+            label = { Text("Ciśnienie otoczenia [mbar] (DIN 70020)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
         val calibration = setup.calibration
         Text(
             if (calibration != null) {
@@ -194,6 +206,15 @@ fun ResultScreen(viewModel: MainViewModel, sessionId: Long) {
             Text("Maksymalna moc na kołach: ${"%.1f kW".format(r.peakWheelPowerKw)}")
             r.peakCorrectedPowerKw?.let {
                 Text("Maksymalna moc skorygowana (silnik): ${"%.1f kW".format(it)}")
+            }
+            if (r.din70020Factor != null) {
+                Text("Współczynnik DIN 70020: ${"%.4f".format(r.din70020Factor)} (1013 mbar, 20 °C)")
+                r.peakCorrectedTorqueNmDin?.let {
+                    Text("Moment wg DIN 70020: ${"%.1f Nm".format(it)}")
+                }
+                r.peakCorrectedPowerKwDin?.let {
+                    Text("Moc wg DIN 70020: ${"%.1f kW".format(it)}")
+                }
             }
         }
         Button(onClick = { viewModel.backToSetup() }, modifier = Modifier.fillMaxWidth()) {

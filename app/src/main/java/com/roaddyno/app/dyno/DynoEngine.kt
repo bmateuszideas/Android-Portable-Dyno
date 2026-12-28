@@ -12,6 +12,8 @@ data class DynoPoint(
     val correctedTorqueNm: Double?,
     val wheelPowerKw: Double,
     val correctedPowerKw: Double?,
+    val dinCorrectedTorqueNm: Double? = null,
+    val dinCorrectedPowerKw: Double? = null,
 )
 
 data class DynoResult(
@@ -21,6 +23,9 @@ data class DynoResult(
     val peakWheelPowerKw: Double,
     val peakCorrectedPowerKw: Double?,
     val sampleRateHz: Double,
+    val din70020Factor: Double? = null,
+    val peakCorrectedTorqueNmDin: Double? = null,
+    val peakCorrectedPowerKwDin: Double? = null,
 )
 
 /**
@@ -42,6 +47,7 @@ class DynoEngine {
         config.validate()
         val radius = config.tyre!!.radiusM
         val mass = config.massKg
+        val dinFactor = config.din70020Factor ?: 1.0
 
         val samples = raw
             .filter { it.hasSpeed && it.timestampNs > 0 && it.speedMps.isFinite() && it.speedMps >= 0 }
@@ -86,7 +92,12 @@ class DynoEngine {
             val correctedTorque = loss?.let { wheelTorque + it }
             val correctedPowerKw = correctedTorque?.let { it * v[i] / radius / 1000.0 }
             val rpm = config.calibration?.rpmAt(v[i] * 3.6)
-            DynoPoint(t[i], v[i] * 3.6, rpm, wheelTorque, loss, correctedTorque, wheelPowerKw, correctedPowerKw)
+            val dinTorque = correctedTorque?.let { Din70020.correct(it, dinFactor) }
+            val dinPower = correctedPowerKw?.let { Din70020.correct(it, dinFactor) }
+            DynoPoint(
+                t[i], v[i] * 3.6, rpm, wheelTorque, loss, correctedTorque, wheelPowerKw, correctedPowerKw,
+                dinTorque, dinPower,
+            )
         }
         require(points.size >= 3) { "Rozpędzanie jest zbyt krótkie do obliczenia krzywej momentu." }
 
@@ -97,6 +108,9 @@ class DynoEngine {
             peakWheelPowerKw = points.maxOf { it.wheelPowerKw },
             peakCorrectedPowerKw = points.mapNotNull { it.correctedPowerKw }.maxOrNull(),
             sampleRateHz = (n - 1) / t.last(),
+            din70020Factor = dinFactor,
+            peakCorrectedTorqueNmDin = points.mapNotNull { it.dinCorrectedTorqueNm }.maxOrNull(),
+            peakCorrectedPowerKwDin = points.mapNotNull { it.dinCorrectedPowerKw }.maxOrNull(),
         )
     }
 

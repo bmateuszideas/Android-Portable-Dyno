@@ -15,6 +15,8 @@ data class SessionEntity(
     val speedAt1000Kmh: Double? = null,
     val speedAt2000Kmh: Double? = null,
     val speedAt3000Kmh: Double? = null,
+    val ambientTemperatureC: Double? = null,
+    val ambientPressureMbar: Double? = null,
     val sampleCount: Int = 0,
     val deviceModel: String = "",
 )

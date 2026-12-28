@@ -30,6 +30,8 @@ class MeasurementRepository(private val database: RoadDynoDatabase) {
                 speedAt1000Kmh = speeds?.get(1000.0),
                 speedAt2000Kmh = speeds?.get(2000.0),
                 speedAt3000Kmh = speeds?.get(3000.0),
+                ambientTemperatureC = config.ambientTemperatureC,
+                ambientPressureMbar = config.ambientPressureMbar,
                 deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
             )
         )
@@ -66,6 +68,8 @@ class MeasurementRepository(private val database: RoadDynoDatabase) {
             gear = session.gear,
             tyreSize = session.tyreSize,
             calibration = points.takeIf { it.size >= 2 }?.let { RpmCalibration(it) },
+            ambientTemperatureC = session.ambientTemperatureC,
+            ambientPressureMbar = session.ambientPressureMbar,
         )
     }
 }

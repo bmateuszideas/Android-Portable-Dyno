@@ -15,6 +15,17 @@ Target device: **Samsung Galaxy S25** (minSdk 31, targetSdk 36).
 
 Raw samples are never modified; all derived values (power, torque, losses) are computed from the raw data and exported separately.
 
+## DIN 70020 correction
+
+Measured net power/torque is additionally corrected to the **DIN 70020** reference atmosphere:
+**1013 mbar, 20 °C (293 K), dry air** (the norm has no humidity term). The correction factor is
+
+`k = (1013 / p) · (T / 293)^0.5`  →  `P_norm = k · P_measured` (same factor for torque),
+
+where `p` [mbar] and `T` [K] are the ambient temperature and pressure entered for the run.
+The user enters both values in the setup screen; they are stored with the session and the
+DIN-corrected curve is shown on the result screen and in the exported dyno CSV.
+
 ## Features
 
 - GNSS speed logging (GPS provider, high accuracy) in a foreground service, with GNSS status diagnostics (satellites used, raw measurement rate).
