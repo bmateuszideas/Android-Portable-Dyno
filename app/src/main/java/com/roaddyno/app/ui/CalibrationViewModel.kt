@@ -28,6 +28,9 @@ class CalibrationViewModel(application: Application) : AndroidViewModel(applicat
     private val mutablePoints = MutableStateFlow<List<RpmCalibrationPoint>>(emptyList())
     val points = mutablePoints.asStateFlow()
 
+    private val mutableError = MutableStateFlow<String?>(null)
+    val error = mutableError.asStateFlow()
+
     val calibration: RpmCalibration?
         get() = mutablePoints.value.takeIf { it.size >= 2 }?.let { RpmCalibration(it) }
 
@@ -45,6 +48,7 @@ class CalibrationViewModel(application: Application) : AndroidViewModel(applicat
                 }
             } catch (e: Exception) {
                 mutableCurrentKmh.value = null
+                mutableError.value = e.message ?: "Nie można odczytać GPS."
             }
         }
     }

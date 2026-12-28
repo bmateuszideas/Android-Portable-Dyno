@@ -41,6 +41,11 @@ fun DynoApp(
 ) {
     val screen by viewModel.screen.collectAsState()
     val message by viewModel.message.collectAsState()
+    val measurement by viewModel.measurement.collectAsState()
+    LaunchedEffect(measurement) {
+        val s = measurement
+        if (s is MeasurementState.Completed) viewModel.showResult(s.sessionId)
+    }
     when (val s = screen) {
         Screen.Setup -> SetupScreen(viewModel, onOpenCalibration)
         Screen.Recording -> RecordingScreen(viewModel)
@@ -122,12 +127,14 @@ fun SetupScreen(viewModel: MainViewModel, onOpenCalibration: () -> Unit) {
 fun CalibrationDialog(viewModel: CalibrationViewModel, onDismiss: (RpmCalibration?) -> Unit) {
     val currentKmh by viewModel.currentKmh.collectAsState()
     val points by viewModel.points.collectAsState()
+    val error by viewModel.error.collectAsState()
     LaunchedEffect(Unit) { viewModel.start() }
     AlertDialog(
         onDismissRequest = { onDismiss(null) },
         title = { Text("Kalibracja przełożenia") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (error != null) Text("Błąd: $error", color = MaterialTheme.colorScheme.error)
                 Text("Aktualna prędkość GPS: ${currentKmh?.let { "%.1f km/h".format(it) } ?: "—"}")
                 Text("Utrzymaj wskazane obroty na wybranym biegu i zapisz punkt:")
                 RpmCalibration.DEFAULT_RPM_POINTS.forEach { rpm ->

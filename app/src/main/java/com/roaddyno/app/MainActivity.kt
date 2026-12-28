@@ -2,15 +2,18 @@ package com.roaddyno.app
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,29 +29,10 @@ import com.roaddyno.app.ui.MainViewModel
 
 class MainActivity : ComponentActivity() {
 
-    private var pendingExport by mutableStateOf<Pair<Long, Boolean>?>(null) // sessionId, isDynoCsv
-
-    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
-        val pending = pendingExport
-        pendingExport = null
-        val vm: MainViewModel = mainViewModel ?: return@registerForActivityResult
-        if (uri != null && pending != null) {
-            val (sessionId, isDyno) = pending
-            if (isDyno) vm.exportDynoCsv(sessionId, uri) { } else vm.exportRawCsv(sessionId, uri) { }
-        }
-    }
-
-    private var mainViewModel: MainViewModel? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val viewModel: MainViewModel = viewModel()
-            val calibrationViewModel: CalibrationViewModel = viewModel()
-            mainViewModel = viewModel
-            PermissionGate {
-                DynoAppHost(viewModel, calibrationViewModel)
-            }
+            PermissionGate { DynoAppHost() }
         }
     }
 
@@ -61,7 +45,8 @@ class MainActivity : ComponentActivity() {
         var granted by remember {
             mutableStateOf(
                 permissions.all {
-                    ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+                    ContextCompat.checkSelfPermission(this@MainActivity, it) ==
+                        PackageManager.PERMISSION_GRANTED
                 }
             )
         }
@@ -71,31 +56,50 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             content()
         } else {
-            androidx.compose.foundation.layout.Column(
+            Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalArrangement = Arrangement.Center,
             ) {
-                androidx.compose.material3.Button(onClick = { launcher.launch(permissions.toTypedArray()) }) {
-                    androidx.compose.material3.Text("Przyznaj uprawnienia do lokalizacji")
+                Button(onClick = { launcher.launch(permissions.toTypedArray()) }) {
+                    Text("Przyznaj uprawnienia do lokalizacji")
                 }
             }
         }
     }
 
     @Composable
-    private fun DynoAppHost(viewModel: MainViewModel, calibrationViewModel: CalibrationViewModel) {
+    private fun DynoAppHost() {
+        val viewModel: MainViewModel = viewModel()
+        val calibrationViewModel: CalibrationViewModel = viewModel()
+        var pendingExport by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
         var showCalibration by remember { mutableStateOf(false) }
+
+        val exportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv")
+        ) { uri ->
+            val pending = pendingExport
+            pendingExport = null
+            if (uri != null && pending != null) {
+                val (sessionId, isDyno) = pending
+                if (isDyno) {
+                    viewModel.exportDynoCsv(sessionId, uri) { }
+                } else {
+                    viewModel.exportRawCsv(sessionId, uri) { }
+                }
+            }
+        }
+
         Surface(modifier = Modifier.fillMaxSize()) {
             DynoApp(
                 viewModel = viewModel,
                 onOpenCalibration = { showCalibration = true },
                 onExportRaw = { sessionId ->
                     pendingExport = sessionId to false
-                    exportLauncher.launch("raw_${sessionId}.csv")
+                    exportLauncher.launch("raw_$sessionId.csv")
                 },
                 onExportDyno = { sessionId ->
                     pendingExport = sessionId to true
-                    exportLauncher.launch("dyno_${sessionId}.csv")
+                    exportLauncher.launch("dyno_$sessionId.csv")
                 },
             )
         }

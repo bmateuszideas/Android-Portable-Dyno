@@ -84,6 +84,7 @@ class MeasurementService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var recordingJob: Job? = null
     private var activeSource: PhoneGnssSpeedSource? = null
+    private var stopRequested = false
 
     private val repository: MeasurementRepository
         get() = (application as RoadDynoApp).repository
@@ -105,6 +106,7 @@ class MeasurementService : Service() {
 
     private fun startRecording(intent: Intent) {
         if (recordingJob != null) return
+        stopRequested = false
         val gearExtra = intent.getIntExtra("gear", 0)
         val points = RpmCalibration.DEFAULT_RPM_POINTS.mapNotNull { rpm ->
             val speed = intent.getDoubleExtra("speedAt${rpm.toInt()}", Double.NaN)
@@ -141,18 +143,21 @@ class MeasurementService : Service() {
             val statistics = SamplingStatisticsCalculator()
             val buffer = mutableListOf<SpeedSample>()
             try {
-                source.start()
-                source.samples.collect { sample ->
-                    buffer += sample
-                    val stats = statistics.accept(sample)
-                    mutableState.update {
-                        if (it is MeasurementState.Recording) {
-                            it.copy(lastSample = sample, statistics = stats)
-                        } else it
-                    }
-                    if (buffer.size >= 100) {
-                        repository.append(sessionId, buffer.toList())
-                        buffer.clear()
+                // STOP may have arrived before the source was started: skip straight to finalize.
+                if (!stopRequested) {
+                    source.start()
+                    source.samples.collect { sample ->
+                        buffer += sample
+                        val stats = statistics.accept(sample)
+                        mutableState.update {
+                            if (it is MeasurementState.Recording) {
+                                it.copy(lastSample = sample, statistics = stats)
+                            } else it
+                        }
+                        if (buffer.size >= 100) {
+                            repository.append(sessionId, buffer.toList())
+                            buffer.clear()
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -183,6 +188,7 @@ class MeasurementService : Service() {
     }
 
     private fun requestStop() {
+        stopRequested = true
         scope.launch { activeSource?.stop() }
     }
 
