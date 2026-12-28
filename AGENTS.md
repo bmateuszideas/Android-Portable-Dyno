@@ -24,11 +24,11 @@ An Android road dyno: it measures engine torque/power during real driving using 
 ## Physics rules (do not violate)
 
 1. **Raw samples are immutable.** Never edit, filter destructively, or "fix" recorded samples. All derived values are computed from raw data.
-2. Wheel power = derivative of kinetic energy: least-squares slope of `v²(t)` over a **time-based** window (`DynoEngine.energySlope`), scaled by `m/2`. No fixed sample count.
-3. Coast-down losses are interpolated **only at matching speeds**; never invent a drag model or fabricate missing coast data.
+2. **Torque is the primary quantity, power is derived.** From acceleration: wheel force `F = m · dv/dt` (least-squares slope of `v²(t)` over a **time-based** window, scaled by `m/2` — no fixed sample count), wheel torque `M = F · r_wheel`, and only then power `P = M · ω`. **Never compute torque from power** (`M = P/ω`) — torque is the physical value, power is the result of calculations using torque.
+3. Coast-down losses are a **loss torque**, interpolated **only at matching speeds**; never invent a drag model or fabricate missing coast data. Corrected torque = wheel torque + loss torque; corrected power = corrected torque · ω.
 4. RPM comes only from the gear-ratio calibration (`RPM = k · speed`), never from an arbitrary offset at standstill.
 5. One START/STOP = one pull (accelerate → clutch → coast). Reject recordings containing multiple pulls or gaps crossing the run.
-6. Torque `M = P · 60 / (2π · n)` uses **corrected** power.
+6. Note: the legacy seed `DynoEngine` computes torque from power (`M = P · 60 / (2πn)`) — when rewriting from scratch, invert this chain (torque first, then `P = M · ω`).
 
 ## Testing
 

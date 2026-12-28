@@ -9,9 +9,9 @@ Target device: **Samsung Galaxy S25** (minSdk 31, targetSdk 36).
 1. The user enters the **actual measured vehicle mass** (car + driver + load) and the **gear** used for the pull.
 2. The app derives the **gear ratio** from GPS speed: the user holds the engine at 1000, 2000 and 3000 RPM and confirms each point in the app; the average of the resulting ratios is used as the measurement ratio (RPM = k · speed).
 3. A measurement run is: **accelerate to maximum engine RPM → press the clutch → coast** until the car slows down. Both phases are recorded with one START/STOP.
-4. **Wheel power** is computed as the time derivative of kinetic energy: `P = m · v · dv/dt` (via least-squares slope of `v²(t)` over a time window, so it works at any sampling rate).
-5. The **coast-down phase** registers power losses (rolling resistance, aero, drivetrain); losses are interpolated at matching speeds and added to wheel power to get **corrected engine power**.
-6. **Torque** is derived from corrected power and RPM: `M = P · 60 / (2π · n)`.
+4. **Wheel torque** is the primary measured quantity: from acceleration, wheel force `F = m · dv/dt` (via least-squares slope of `v²(t)` over a time window, so it works at any sampling rate), then `M_wheel = F · r_wheel`.
+5. The **coast-down phase** registers drivetrain losses (rolling resistance, aero, drivetrain) as a loss torque, interpolated at matching speeds and added to wheel torque to get **corrected engine torque**.
+6. **Power** is the derived quantity, computed from torque and angular velocity: `P = M · ω = M · 2π · n / 60` (equivalently `P = M · v / r`). Torque is never computed from power — torque is the physical quantity, power is the result of calculations using torque.
 
 Raw samples are never modified; all derived values (power, torque, losses) are computed from the raw data and exported separately.
 
