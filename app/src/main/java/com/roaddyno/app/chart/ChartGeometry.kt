@@ -34,10 +34,9 @@ object ChartGeometry {
             (offsetPx + sizePx - ((value - min) / (max - min)) * sizePx).toFloat()
     }
 
-    /** X axis from 0 (or data minimum for RPM) to a nice ceiling of the data maximum. */
-    fun xAxis(maxValue: Double, offsetPx: Float, sizePx: Float, startAtZero: Boolean = true): Axis {
-        val min = if (startAtZero) 0.0 else maxValue * 0.0.coerceAtLeast(0.0)
-        return Axis(min, niceCeiling(maxValue), offsetPx, sizePx)
+    /** X axis from 0 to a nice ceiling of the data maximum. */
+    fun xAxis(maxValue: Double, offsetPx: Float, sizePx: Float): Axis {
+        return Axis(0.0, niceCeiling(maxValue), offsetPx, sizePx)
     }
 
     /** Y axis from 0 to a nice ceiling of the data maximum. */

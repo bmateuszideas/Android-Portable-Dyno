@@ -39,12 +39,21 @@ object PowerTorqueChartRenderer {
 
         val useRpm = config.calibration != null
         val xValues = result.points.map { if (useRpm) it.rpm ?: it.speedKmh else it.speedKmh }
+        // Corrected (after coast-down losses) is the primary series; without a usable
+        // coast-down, fall back to wheel values and say so on the chart.
+        val hasCoast = result.points.any { it.correctedTorqueNm != null }
         val torquePoints = result.points.mapNotNull { p ->
-            p.correctedTorqueNm?.let { t -> (p.rpm ?: p.speedKmh) to t }
+            (p.correctedTorqueNm ?: p.wheelTorqueNm.let { if (hasCoast) null else it })?.let { t ->
+                (p.rpm ?: p.speedKmh) to t
+            }
         }
         val powerPoints = result.points.mapNotNull { p ->
-            p.correctedPowerKw?.let { w -> (p.rpm ?: p.speedKmh) to w }
+            (p.correctedPowerKw ?: p.wheelPowerKw.let { if (hasCoast) null else it })?.let { w ->
+                (p.rpm ?: p.speedKmh) to w
+            }
         }
+        val seriesNote = if (hasCoast) "Moment skorygowany [Nm]" to "Moc skorygowana [kW]"
+        else "Moment na kołach [Nm] (brak wybiegu)" to "Moc na kołach [kW] (brak wybiegu)"
 
         val xAxis = ChartGeometry.xAxis(xValues.maxOrNull() ?: 1.0, MARGIN_LEFT, plotWidth)
         val torqueAxis = ChartGeometry.yAxis(torquePoints.maxOfOrNull { it.second } ?: 1.0, MARGIN_TOP, plotHeight)
@@ -108,9 +117,9 @@ object PowerTorqueChartRenderer {
         val legendPaint = Paint().apply { strokeWidth = 8f; isAntiAlias = true }
         val legendText = Paint().apply { color = COLOR_TEXT; textSize = 32f; isAntiAlias = true }
         canvas.drawLine(MARGIN_LEFT + 30f, 40f, MARGIN_LEFT + 110f, 40f, legendPaint.apply { color = COLOR_TORQUE })
-        canvas.drawText("Moment skorygowany [Nm]", MARGIN_LEFT + 130f, 52f, legendText)
+        canvas.drawText(seriesNote.first, MARGIN_LEFT + 130f, 52f, legendText)
         canvas.drawLine(MARGIN_LEFT + 30f, 85f, MARGIN_LEFT + 110f, 85f, legendPaint.apply { color = COLOR_POWER })
-        canvas.drawText("Moc skorygowana [kW]", MARGIN_LEFT + 130f, 97f, legendText)
+        canvas.drawText(seriesNote.second, MARGIN_LEFT + 130f, 97f, legendText)
 
         val peakText = buildString {
             append(config.vehicleName.ifBlank { "Pomiar" })
