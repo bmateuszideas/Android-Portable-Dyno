@@ -48,7 +48,6 @@ class DynoEngine {
         val radius = config.tyre!!.radiusM
         val mass = config.massKg
         val dinFactor = config.din70020Factor
-        val dinMultiplier = dinFactor ?: 1.0
 
         val samples = raw
             .filter { it.hasSpeed && it.timestampNs > 0 && it.speedMps.isFinite() && it.speedMps >= 0 }
@@ -93,8 +92,8 @@ class DynoEngine {
             val correctedTorque = loss?.let { wheelTorque + it }
             val correctedPowerKw = correctedTorque?.let { it * v[i] / radius / 1000.0 }
             val rpm = config.calibration?.rpmAt(v[i] * 3.6)
-            val dinTorque = correctedTorque?.let { Din70020.correct(it, dinMultiplier) }
-            val dinPower = correctedPowerKw?.let { Din70020.correct(it, dinMultiplier) }
+            val dinTorque = dinFactor?.let { f -> correctedTorque?.let { c -> Din70020.correct(c, f) } }
+            val dinPower = dinFactor?.let { f -> correctedPowerKw?.let { c -> Din70020.correct(c, f) } }
             DynoPoint(
                 t[i], v[i] * 3.6, rpm, wheelTorque, loss, correctedTorque, wheelPowerKw, correctedPowerKw,
                 dinTorque, dinPower,
