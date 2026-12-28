@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
 import com.roaddyno.app.dyno.DynoResult
 import com.roaddyno.app.dyno.RpmCalibration
 import com.roaddyno.app.service.MeasurementState
@@ -193,11 +194,14 @@ fun RecordingScreen(viewModel: MainViewModel) {
 fun ResultScreen(viewModel: MainViewModel, sessionId: Long) {
     var result by remember(sessionId) { mutableStateOf<DynoResult?>(null) }
     var error by remember(sessionId) { mutableStateOf<String?>(null) }
+    var chart by remember(sessionId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var saveMessage by remember(sessionId) { mutableStateOf<String?>(null) }
     LaunchedEffect(sessionId) {
         viewModel.resultFor(sessionId) { r ->
             result = r
             if (r == null) error = "Nie udało się obliczyć krzywej (za mało danych lub kilka rozpędzeń)."
         }
+        viewModel.chartFor(sessionId) { chart = it }
     }
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -223,6 +227,27 @@ fun ResultScreen(viewModel: MainViewModel, sessionId: Long) {
                     Text("Moc wg DIN 70020: ${"%.1f kW".format(it)}")
                 }
             }
+        }
+        chart?.let { bitmap ->
+            androidx.compose.foundation.Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Wykres mocy i momentu obrotowego",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (saveMessage != null) Text(saveMessage!!)
+        Button(
+            onClick = {
+                viewModel.saveChartPng(sessionId) { err, uri ->
+                    saveMessage = if (err == null) {
+                        "Zapisano PNG: Pictures/RoadDyno/"
+                    } else "Błąd zapisu: $err"
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = chart != null,
+        ) {
+            Text("Zapisz wykres PNG")
         }
         Button(onClick = { viewModel.backToSetup() }, modifier = Modifier.fillMaxWidth()) {
             Text("OK")

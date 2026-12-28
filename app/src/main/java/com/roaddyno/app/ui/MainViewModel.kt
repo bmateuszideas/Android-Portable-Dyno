@@ -109,31 +109,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resultFor(sessionId: Long, onReady: (DynoResult?) -> Unit) {
-        val cached = mutableResults.value[sessionId]
-        if (cached != null) {
-            onReady(cached)
-            return
+        viewModelScope.launch { onReady(computeResult(sessionId)) }
+    }
+
+    private suspend fun computeResult(sessionId: Long): DynoResult? {
+        mutableResults.value[sessionId]?.let { return it }
+        val session = repository.getSession(sessionId)
+        val config = session?.let { repository.configurationOf(it) } ?: return null
+        val samples = repository.getSamples(sessionId)
+        val result = try {
+            DynoEngine().analyze(samples, config)
+        } catch (e: Exception) {
+            null
         }
-        viewModelScope.launch {
-            val session = repository.getSession(sessionId)
-            val config = session?.let { repository.configurationOf(it) }
-            if (config == null) {
-                onReady(null)
-                return@launch
-            }
-            val samples = repository.getSamples(sessionId)
-            val result = try {
-                DynoEngine().analyze(samples, config)
-            } catch (e: Exception) {
-                null
-            }
-            if (result != null) mutableResults.value = mutableResults.value + (sessionId to result)
-            onReady(result)
-        }
+        if (result != null) mutableResults.value = mutableResults.value + (sessionId to result)
+        return result
     }
 
     fun deleteSession(sessionId: Long) {
         viewModelScope.launch { repository.delete(sessionId) }
+    }
+
+    /** Renders the torque/power chart bitmap for a session (off the main thread). */
+    fun chartFor(sessionId: Long, onReady: (android.graphics.Bitmap?) -> Unit) {
+        viewModelScope.launch {
+            val result = computeResult(sessionId)
+            if (result == null) {
+                onReady(null)
+                return@launch
+            }
+            val session = repository.getSession(sessionId)
+            val config = session?.let { repository.configurationOf(it) }
+            val bitmap = if (config != null) {
+                withContext(Dispatchers.Default) {
+                    com.roaddyno.app.chart.PowerTorqueChartRenderer.render(result, config)
+                }
+            } else null
+            onReady(bitmap)
+        }
+    }
+
+    /** Saves the chart as PNG into Pictures/RoadDyno. onDone(errorMessage, uri). */
+    fun saveChartPng(sessionId: Long, onDone: (String?, android.net.Uri?) -> Unit) {
+        viewModelScope.launch {
+            val result = computeResult(sessionId)
+            val session = repository.getSession(sessionId)
+            val config = session?.let { repository.configurationOf(it) }
+            if (result == null || config == null) {
+                onDone("Brak wyniku do narysowania.", null)
+                return@launch
+            }
+            try {
+                val bitmap = withContext(Dispatchers.Default) {
+                    com.roaddyno.app.chart.PowerTorqueChartRenderer.render(result, config)
+                }
+                val name = "dyno_${sessionId}_${System.currentTimeMillis()}.png"
+                val uri = com.roaddyno.app.chart.ChartPngSaver(getApplication()).savePng(bitmap, name)
+                onDone(null, uri)
+            } catch (e: Exception) {
+                onDone(e.message, null)
+            }
+        }
     }
 
     fun exportRawCsv(sessionId: Long, uri: Uri, onDone: (String?) -> Unit) {
