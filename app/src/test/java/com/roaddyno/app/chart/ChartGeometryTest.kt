@@ -22,17 +22,17 @@ class ChartGeometryTest {
         val axis = ChartGeometry.xAxis(7000.0, offsetPx = 100f, sizePx = 900f)
         assertEquals(0.0, axis.min, 1e-12)
         assertEquals(10000.0, axis.max, 1e-9) // niceCeiling(7000) = 10000
-        assertEquals(100f, axis.project(0.0), 1e-4)
-        assertEquals(1000f, axis.project(10000.0), 1e-4)
-        assertEquals(550f, axis.project(5000.0), 1e-4)
+        assertEquals(100.0, axis.project(0.0).toDouble(), 1e-4)
+        assertEquals(1000.0, axis.project(10000.0).toDouble(), 1e-4)
+        assertEquals(550.0, axis.project(5000.0).toDouble(), 1e-4)
     }
 
     @Test
     fun yAxisIsInvertedForScreenCoordinates() {
         val axis = ChartGeometry.yAxis(400.0, offsetPx = 50f, sizePx = 500f)
         assertEquals(500.0, axis.max, 1e-9)
-        assertEquals(550f, axis.projectY(0.0), 1e-4)   // bottom
-        assertEquals(50f, axis.projectY(500.0), 1e-4)   // top
+        assertEquals(550.0, axis.projectY(0.0).toDouble(), 1e-4)   // bottom
+        assertEquals(50.0, axis.projectY(500.0).toDouble(), 1e-4)   // top
         assertTrue(axis.projectY(250.0) < axis.projectY(100.0)) // higher value -> higher on screen
     }
 }
