@@ -70,10 +70,10 @@ CI (`.github/workflows/android.yml`) runs tests and builds the debug APK on ever
 
 ## CI status
 
-Latest verified run on PR #8 (`vibe/readme-agents-078338`), commit `f0c06c1`:
+Latest verified run on PR #8 (`vibe/readme-agents-078338`), commit `412afb4` (includes DIN 70020):
 
-- **Result: success** — `gradle :app:testDebugUnitTest :app:assembleDebug` passed in 1m13s
-- Run: [actions/runs/52207512912](https://github.com/bmateuszideas/Android-Portable-Dyno/actions/runs/52207512912) (2026-12-28)
+- **Result: success** — `gradle :app:testDebugUnitTest :app:assembleDebug` passed in 1m24s
+- Run: [actions/runs/52209300475](https://github.com/bmateuszideas/Android-Portable-Dyno/actions/runs/52209300475) (2026-12-28)
 
 ## Permissions
 
