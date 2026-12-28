@@ -69,6 +69,15 @@ gradle :app:assembleDebug       # debug APK
 
 CI (`.github/workflows/android.yml`) runs tests and builds the debug APK on every push.
 
+## Downloading the installable APK
+
+The `Build installable APK` workflow (`.github/workflows/apk.yml`) runs on every push to `main` (and manually via *workflow_dispatch*) and commits the freshly built, installable debug APK into the **`builds/`** folder of the repository:
+
+- `builds/latest.apk` — always the newest build
+- `builds/android-road-dyno-<commit>.apk` — per-commit history
+
+Download `builds/latest.apk` from GitHub (open the file → Download), copy it to your phone and install it (allow "install from unknown sources" on Android). The APK is debug-signed, so it installs alongside nothing and can be reinstalled over itself.
+
 ## CI status
 
 Latest verified run on PR #8 (`vibe/readme-agents-078338`), commit `ea81c60` (DIN 70020 + review fixes):
