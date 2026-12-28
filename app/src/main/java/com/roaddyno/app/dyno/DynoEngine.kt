@@ -1,103 +1,109 @@
 package com.roaddyno.app.dyno
 
 import com.roaddyno.app.domain.model.SpeedSample
-import kotlin.math.PI
 import kotlin.math.max
 
 data class DynoPoint(
     val elapsedSeconds: Double,
     val speedKmh: Double,
     val rpm: Double?,
+    val wheelTorqueNm: Double,
+    val lossTorqueNm: Double?,
+    val correctedTorqueNm: Double?,
     val wheelPowerKw: Double,
-    val lossPowerKw: Double?,
     val correctedPowerKw: Double?,
-    val torqueNm: Double?,
 )
 
 data class DynoResult(
     val points: List<DynoPoint>,
-    val accelerationStartSeconds: Double,
-    val peakSeconds: Double,
-    val coastStartSeconds: Double?,
-    val coastEndSeconds: Double?,
-    val coastMinKmh: Double?,
-    val coastMaxKmh: Double?,
+    val peakWheelTorqueNm: Double,
+    val peakCorrectedTorqueNm: Double?,
     val peakWheelPowerKw: Double,
     val peakCorrectedPowerKw: Double?,
-    val peakTorqueNm: Double?,
     val sampleRateHz: Double,
 )
 
-/** Offline inertial road dyno. Raw samples are never changed.
- * Power is the local derivative of kinetic energy. Coast losses are interpolated
- * at matching speeds only; neither a drag model nor missing coast data is invented.
+/**
+ * Inertial road dyno, torque-first.
+ *
+ * Torque is the primary physical quantity measured here; power is derived from it:
+ *   wheel force   F = m * a            (a = dv/dt from a time-windowed least-squares slope of v(t))
+ *   wheel torque  M = F * r              (r = wheel radius)
+ *   power         P = M * omega = M * v / r
+ * Coast-down (clutch pressed) gives the loss torque at each speed; it is interpolated
+ * only at matching speeds and added to the wheel torque. Raw samples are never modified.
  */
 class DynoEngine {
-    companion object { const val VERSION = "energy-coast-2" }
+    companion object {
+        const val VERSION = "torque-first-1"
+    }
 
-    fun analyze(
-        raw: List<SpeedSample>,
-        massKg: Double,
-        calibrationRpm: Double? = null,
-        calibrationSpeedKmh: Double? = null,
-    ): DynoResult {
-        RunConfiguration(massKg = massKg, calibrationRpm = calibrationRpm,
-            calibrationSpeedKmh = calibrationSpeedKmh).validate()
-        val rpmPerKmh = calibrationRpm?.div(calibrationSpeedKmh!!)
-        val samples = raw.filter { it.hasSpeed && it.timestampNs > 0 &&
-            it.speedMps.isFinite() && it.speedMps >= 0 }
-            .fold(mutableListOf<SpeedSample>()) { list, sample ->
-                if (list.isEmpty() || sample.timestampNs > list.last().timestampNs) list.add(sample)
-                list
+    fun analyze(raw: List<SpeedSample>, config: RunConfiguration): DynoResult {
+        config.validate()
+        val radius = config.tyre!!.radiusM
+        val mass = config.massKg
+
+        val samples = raw
+            .filter { it.hasSpeed && it.timestampNs > 0 && it.speedMps.isFinite() && it.speedMps >= 0 }
+            .fold(mutableListOf<SpeedSample>()) { acc, s ->
+                if (acc.isEmpty() || s.timestampNs > acc.last().timestampNs) acc.add(s)
+                acc
             }
-        require(samples.size >= 9) { "Za mało próbek: zapisz rozpędzenie i wybieg, następnie naciśnij STOP." }
-        val time = DoubleArray(samples.size) { (samples[it].timestampNs - samples[0].timestampNs) / 1e9 }
-        val speed = DoubleArray(samples.size) { samples[it].speedMps }
-        val intervals = (1..time.lastIndex).map { time[it] - time[it - 1] }.sorted()
-        val medianInterval = intervals[intervals.size / 2]
-        val segment = findRun(time, speed)
-        require((segment.start + 1..segment.end).none {
-            time[it] - time[it - 1] > max(3.0 * medianInterval, 3.0)
-        }) { "Przerwa w zapisie przecina przejazd. Surowe dane pozostają w historii." }
-        // A time window, not a fixed sample count: the same smoothing duration at 1 Hz and 20 Hz.
-        val radius = max(2.0, medianInterval * 2.0)
-        val coastStart = (segment.peak + 1..segment.end).firstOrNull {
-            time[it] - time[segment.peak] >= 2.0
+        require(samples.size >= 9) {
+            "Za mało próbek: zapisz rozpędzenie i wybieg, następnie naciśnij STOP."
         }
-        val coast = if (coastStart != null && segment.end - coastStart >= 2 &&
-            time[segment.end] - time[coastStart] >= 3.0) {
+
+        val n = samples.size
+        val t = DoubleArray(n) { (samples[it].timestampNs - samples[0].timestampNs) / 1e9 }
+        val v = DoubleArray(n) { samples[it].speedMps }
+        val sortedIntervals = (1 until n).map { t[it] - t[it - 1] }.sorted()
+        val medianDt = sortedIntervals[sortedIntervals.size / 2]
+
+        val segment = findSingleRun(t, v)
+        require((segment.start + 1..segment.end).none { t[it] - t[it - 1] > max(3.0 * medianDt, 3.0) }) {
+            "Przerwa w zapisie przecina przejazd."
+        }
+
+        // Time-based smoothing window: the same duration at 1 Hz and at 20 Hz.
+        val windowRadiusSec = max(0.3, medianDt * 3.0)
+
+        val coastStart = (segment.peak + 1..segment.end).firstOrNull { t[it] - t[segment.peak] >= 2.0 }
+        val coastLoss = if (coastStart != null && segment.end - coastStart >= 2 &&
+            t[segment.end] - t[coastStart] >= 3.0
+        ) {
             (coastStart..segment.end).mapNotNull { i ->
-                val power = energySlope(time, speed, i, coastStart, segment.end, radius)?.let { -massKg * it / 2000.0 }
-                if (power != null && power > 0) speed[i] to power else null
+                val a = slope(t, v, i, coastStart, segment.end, windowRadiusSec) ?: return@mapNotNull null
+                if (a < 0) v[i] to (-mass * a * radius) else null
             }.sortedBy { it.first }.distinctBy { it.first }
         } else emptyList()
+
         val points = (segment.start..segment.peak).mapNotNull { i ->
-            val derivative = energySlope(time, speed, i, segment.start, segment.peak, radius)
-                ?: return@mapNotNull null
-            val wheel = massKg * derivative / 2000.0
-            if (wheel <= 0) return@mapNotNull null
-            val loss = interpolate(coast, speed[i])
-            val corrected = loss?.let { wheel + it }
-            val rpm = rpmPerKmh?.let { speed[i] * 3.6 * it }
-            val torque = if (rpm != null && rpm > 0 && corrected != null)
-                corrected * 1000.0 * 60.0 / (2 * PI * rpm) else null
-            DynoPoint(time[i], speed[i] * 3.6, rpm, wheel, loss, corrected, torque)
+            val a = slope(t, v, i, segment.start, segment.peak, windowRadiusSec) ?: return@mapNotNull null
+            if (a <= 0) return@mapNotNull null
+            val wheelTorque = mass * a * radius
+            val wheelPowerKw = wheelTorque * v[i] / radius / 1000.0
+            val loss = interpolate(coastLoss, v[i])
+            val correctedTorque = loss?.let { wheelTorque + it }
+            val correctedPowerKw = correctedTorque?.let { it * v[i] / radius / 1000.0 }
+            val rpm = config.calibration?.rpmAt(v[i] * 3.6)
+            DynoPoint(t[i], v[i] * 3.6, rpm, wheelTorque, loss, correctedTorque, wheelPowerKw, correctedPowerKw)
         }
-        require(points.size >= 3) { "Rozpędzanie jest zbyt krótkie do obliczenia krzywej mocy." }
+        require(points.size >= 3) { "Rozpędzanie jest zbyt krótkie do obliczenia krzywej momentu." }
+
         return DynoResult(
-            points, time[segment.start], time[segment.peak],
-            coastStart?.takeIf { coast.isNotEmpty() }?.let { time[it] },
-            time[segment.end].takeIf { coast.isNotEmpty() },
-            coast.firstOrNull()?.first?.times(3.6), coast.lastOrNull()?.first?.times(3.6),
-            points.maxOf { it.wheelPowerKw }, points.mapNotNull { it.correctedPowerKw }.maxOrNull(),
-            points.mapNotNull { it.torqueNm }.maxOrNull(), (samples.size - 1) / time.last(),
+            points = points,
+            peakWheelTorqueNm = points.maxOf { it.wheelTorqueNm },
+            peakCorrectedTorqueNm = points.mapNotNull { it.correctedTorqueNm }.maxOrNull(),
+            peakWheelPowerKw = points.maxOf { it.wheelPowerKw },
+            peakCorrectedPowerKw = points.mapNotNull { it.correctedPowerKw }.maxOrNull(),
+            sampleRateHz = (n - 1) / t.last(),
         )
     }
 
     private data class Segment(val start: Int, val peak: Int, val end: Int)
 
-    /** One START/STOP represents one pull. Do not silently select a stronger pull from traffic. */
-    private fun findRun(t: DoubleArray, v: DoubleArray): Segment {
+    /** One recording must contain exactly one pull: accelerate, then coast after the clutch. */
+    private fun findSingleRun(t: DoubleArray, v: DoubleArray): Segment {
         val runs = mutableListOf<Segment>()
         var start = 0
         var peak = 0
@@ -133,32 +139,34 @@ class DynoEngine {
         }
         if (accelerating) runs += Segment(start, peak, peak)
         if (coasting) runs += Segment(start, peak, low)
-        require(runs.isNotEmpty()) { "Nie znaleziono rozpędzenia o co najmniej 10 km/h. Dane są zapisane." }
-        require(runs.size == 1) { "Zapis zawiera kilka rozpędzeń. Wykonaj jeden przejazd: START → rozpędzenie → wybieg → STOP." }
+        require(runs.isNotEmpty()) { "Nie znaleziono rozpędzenia o co najmniej 10 km/h." }
+        require(runs.size == 1) {
+            "Zapis zawiera kilka rozpędzeń. Wykonaj jeden przejazd: START → rozpędzenie → wybieg → STOP."
+        }
         return runs.single()
     }
 
-    /** Least squares derivative of v²(t), clipped to one phase, in seconds and SI units. */
-    private fun energySlope(t: DoubleArray, v: DoubleArray, i: Int, start: Int, end: Int, radius: Double): Double? {
+    /** Least-squares slope of v(t) around index [i], clipped to [start, end]. Null when the window has < 3 points. */
+    private fun slope(t: DoubleArray, v: DoubleArray, i: Int, start: Int, end: Int, radiusSec: Double): Double? {
         var from = i
         var to = i
-        while (from > start && t[i] - t[from - 1] <= radius * 1.05) from--
-        while (to < end && t[to + 1] - t[i] <= radius * 1.05) to++
+        while (from > start && t[i] - t[from - 1] <= radiusSec * 1.05) from--
+        while (to < end && t[to + 1] - t[i] <= radiusSec * 1.05) to++
         if (to - from < 2) return null
         val center = (from..to).sumOf { t[it] } / (to - from + 1)
         val denominator = (from..to).sumOf { (t[it] - center) * (t[it] - center) }
-        return if (denominator > 0)
-            (from..to).sumOf { (t[it] - center) * v[it] * v[it] } / denominator else null
+        return if (denominator > 0) (from..to).sumOf { (t[it] - center) * v[it] } / denominator else null
     }
 
-    private fun interpolate(values: List<Pair<Double, Double>>, speed: Double): Double? {
-        if (values.size < 2 || speed < values.first().first || speed > values.last().first) return null
-        val index = values.binarySearchBy(speed) { it.first }
-        if (index >= 0) return values[index].second
+    /** Linear interpolation of (speed, lossTorque) pairs; null outside the covered speed range. */
+    private fun interpolate(loss: List<Pair<Double, Double>>, speed: Double): Double? {
+        if (loss.size < 2 || speed < loss.first().first || speed > loss.last().first) return null
+        val index = loss.binarySearchBy(speed) { it.first }
+        if (index >= 0) return loss[index].second
         val upper = -index - 1
-        if (upper == 0 || upper >= values.size) return null
-        val a = values[upper - 1]
-        val b = values[upper]
+        if (upper == 0 || upper >= loss.size) return null
+        val a = loss[upper - 1]
+        val b = loss[upper]
         return a.second + (b.second - a.second) * (speed - a.first) / (b.first - a.first)
     }
 }

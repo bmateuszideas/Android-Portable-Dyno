@@ -3,36 +3,117 @@ package com.roaddyno.app.dyno
 import com.roaddyno.app.domain.model.SpeedSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.StringReader
 
 class DynoEngineTest {
-    private fun sample(second: Int, speed: Double) = SpeedSample(
-        (second + 1L) * 1_000_000_000L, speed, 0.04,
-        null, null, null, null, null,
+
+    private val tyre = TyreGeometry.parse("225/45 R17") // radius = 0.31715 m
+    private val mass = 1500.0
+    private val calibration = RpmCalibration(
+        listOf(
+            RpmCalibrationPoint(1000.0, 30.0),
+            RpmCalibrationPoint(2000.0, 60.0),
+            RpmCalibrationPoint(3000.0, 90.0),
+        )
     )
 
-    @Test fun accelerationAndCoastProducePowerAndLossOnlyAtMeasuredSpeeds() {
-        val samples = (0..20).map { sample(it, 10.0 + it * 0.5) } +
-            (21..50).map { sample(it, 20.0 - (it - 20) * 0.2) }
-        val result = DynoEngine().analyze(samples, 1_000.0, 3_000.0, 54.0)
-        assertNotNull(result.coastStartSeconds)
-        val middle = result.points.minByOrNull { kotlin.math.abs(it.speedKmh - 54.0) }!!
-        assertEquals(7.5, middle.wheelPowerKw, 0.6)
-        assertEquals(10.5, middle.correctedPowerKw!!, 1.1)
-        assertEquals(3_000.0, middle.rpm!!, 150.0)
-        assertTrue(result.peakTorqueNm!! > 0)
-        assertTrue(result.points.first().correctedPowerKw == null)
+    /** Synthetic run at 20 Hz: pull 5 -> 25 m/s at a = +2 m/s^2, then coast at a = -1 m/s^2. */
+    private fun syntheticRun(): List<SpeedSample> {
+        val dt = 0.05
+        val samples = mutableListOf<SpeedSample>()
+        var t = 0.0
+        while (t <= 15.5 + 1e-9) {
+            val v = if (t <= 10.0) 5.0 + 2.0 * t else 25.0 - 1.0 * (t - 10.0)
+            samples += SpeedSample(timestampNs = (t * 1e9).toLong(), speedMps = v)
+            t += dt
+        }
+        return samples
     }
 
-    @Test fun exportedRawCsvCanBeAnalyzedWithoutCoordinates() {
-        val csv = "sample_index,timestamp_ns,speed_mps,speed_accuracy_mps,provider,has_speed\n" +
-            "0,1000000000,10.0,0.04,\"gps\",true\n" +
-            "1,2000000000,10.5,0.05,\"gps\",true\n"
-        val samples = RawCsvReader.read(StringReader(csv))
-        assertEquals(2, samples.size)
-        assertEquals(10.5, samples[1].speedMps, 0.0)
-        assertEquals(2_000_000_000L, samples[1].timestampNs)
+    private fun config() = RunConfiguration(
+        vehicleName = "Test",
+        massKg = mass,
+        gear = 3,
+        tyreSize = "225/45 R17",
+        calibration = calibration,
+    )
+
+    @Test
+    fun wheelTorqueEqualsMassTimesAccelerationTimesRadius() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        val expectedTorque = mass * 2.0 * tyre.radiusM // 951.45 Nm
+        assertEquals(expectedTorque, result.peakWheelTorqueNm, expectedTorque * 0.05)
+    }
+
+    @Test
+    fun powerIsDerivedFromTorqueAndAngularVelocity() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        for (point in result.points) {
+            val expectedPowerW = point.wheelTorqueNm * (point.speedKmh / 3.6) / tyre.radiusM
+            assertEquals(expectedPowerW / 1000.0, point.wheelPowerKw, expectedPowerW / 1000.0 * 1e-6 + 1e-9)
+        }
+    }
+
+    @Test
+    fun coastDownAddsLossTorqueAtMatchingSpeeds() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        // At 20 m/s (72 km/h) the coast loss torque is m * 1.0 * r = 475.7 Nm.
+        val point = result.points.minBy { kotlin.math.abs(it.speedKmh - 72.0) }
+        assertTrue(kotlin.math.abs(point.speedKmh - 72.0) < 2.0)
+        assertNotNull(point.lossTorqueNm)
+        val expectedLoss = mass * 1.0 * tyre.radiusM
+        assertEquals(expectedLoss, point.lossTorqueNm!!, expectedLoss * 0.05)
+        assertEquals(point.wheelTorqueNm + point.lossTorqueNm!!, point.correctedTorqueNm!!, 1e-6)
+    }
+
+    @Test
+    fun lossIsNullOutsideCoastSpeedRange() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        val lowSpeedPoint = result.points.minBy { it.speedKmh }
+        assertNull(lowSpeedPoint.lossTorqueNm)
+        assertNull(lowSpeedPoint.correctedTorqueNm)
+        assertNull(lowSpeedPoint.correctedPowerKw)
+    }
+
+    @Test
+    fun rpmComesFromGearCalibration() {
+        val result = DynoEngine().analyze(syntheticRun(), config())
+        val point = result.points.minBy { kotlin.math.abs(it.speedKmh - 72.0) }
+        assertNotNull(point.rpm)
+        assertEquals(calibration.rpmPerKmh * 72.0, point.rpm!!, calibration.rpmPerKmh * 2.0)
+    }
+
+    @Test
+    fun rejectsTooFewSamples() {
+        try {
+            DynoEngine().analyze(syntheticRun().take(5), config())
+            throw AssertionError("Expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // ok
+        }
+    }
+
+    @Test
+    fun rejectsRecordingWithTwoPulls() {
+        val oneRun = syntheticRun()
+        val twoRuns = oneRun + oneRun.map { it.copy(timestampNs = it.timestampNs + 60_000_000_000L) }
+        try {
+            DynoEngine().analyze(twoRuns, config())
+            throw AssertionError("Expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // ok
+        }
+    }
+
+    @Test
+    fun rejectsInvalidMass() {
+        try {
+            DynoEngine().analyze(syntheticRun(), config().copy(massKg = -1.0))
+            throw AssertionError("Expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // ok
+        }
     }
 }

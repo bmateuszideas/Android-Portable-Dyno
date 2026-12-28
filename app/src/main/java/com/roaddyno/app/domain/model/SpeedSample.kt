@@ -1,16 +1,19 @@
 package com.roaddyno.app.domain.model
 
-/** A raw speed fix from the platform GNSS provider. Time is monotonic nanoseconds. */
+/**
+ * One raw speed fix from a speed source (GNSS by default).
+ * [timestampNs] is a monotonic clock timestamp in nanoseconds.
+ * Instances are immutable and are never modified after creation.
+ */
 data class SpeedSample(
     val timestampNs: Long,
     val speedMps: Double,
-    val speedAccuracyMps: Double?,
-    val latitude: Double?,
-    val longitude: Double?,
-    val altitudeM: Double?,
-    val horizontalAccuracyM: Double?,
-    val bearingDeg: Double?,
+    val speedAccuracyMps: Double? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val altitudeM: Double? = null,
+    val horizontalAccuracyM: Double? = null,
+    val bearingDeg: Double? = null,
     val hasSpeed: Boolean = true,
-    val receivedElapsedRealtimeNs: Long = timestampNs,
     val provider: String? = null,
 )
