@@ -1,30 +1,42 @@
 package com.roaddyno.app.dyno
 
-import com.roaddyno.app.domain.model.SpeedSample
 import kotlin.math.abs
 
-data class RpmCalibration(val speed2000Kmh: Double, val speed3000Kmh: Double) {
+/** One calibration point: the GPS speed observed while the engine holds [rpm]. */
+data class RpmCalibrationPoint(val rpm: Double, val speedKmh: Double) {
     init {
-        require(speed2000Kmh.isFinite() && speed3000Kmh.isFinite() && speed2000Kmh > 0 &&
-            speed3000Kmh > speed2000Kmh) {
-            "Prędkość przy 3000 RPM musi być większa niż przy 2000 RPM. Utrzymaj obroty na tym samym biegu."
+        require(rpm.isFinite() && rpm > 0)
+        require(speedKmh.isFinite() && speedKmh > 0)
+    }
+}
+
+/**
+ * Gear-ratio calibration on a fixed gear: the user holds 1000, 2000 and 3000 RPM
+ * and confirms the GPS speed at each point. The measurement ratio is the average
+ * of the per-point ratios RPM = k * speed.
+ */
+class RpmCalibration(val points: List<RpmCalibrationPoint>) {
+    init {
+        require(points.size >= 2) { "Kalibracja wymaga co najmniej dwóch punktów RPM." }
+        require(points.map { it.rpm }.distinct().size == points.size) {
+            "Punkty kalibracji muszą mieć różne obroty."
         }
     }
 
-    // Least squares RPM = k * speed, constrained through the physical origin.
-    // An arbitrary nonzero RPM at standstill would misrepresent a fixed gear ratio.
-    val rpmPerKmh: Double get() = (2000 * speed2000Kmh + 3000 * speed3000Kmh) /
-        (speed2000Kmh * speed2000Kmh + speed3000Kmh * speed3000Kmh)
-    val differencePercent: Double get() {
-        val a = 2000 / speed2000Kmh
-        val b = 3000 / speed3000Kmh
-        return 100 * abs(a - b) / ((a + b) / 2)
-    }
+    /** Average gear ratio expressed as RPM per km/h. */
+    val rpmPerKmh: Double
+        get() = points.map { it.rpm / it.speedKmh }.average()
+
+    /** Largest relative deviation of a single point from the average ratio, in percent. */
+    val maxDeviationPercent: Double
+        get() {
+            val k = rpmPerKmh
+            return points.maxOf { 100.0 * abs(it.rpm / it.speedKmh - k) / k }
+        }
+
+    fun rpmAt(speedKmh: Double): Double = rpmPerKmh * speedKmh
 
     companion object {
-        fun canCapture(sample: SpeedSample?, nowNs: Long): Boolean = sample != null &&
-            sample.hasSpeed && sample.speedMps.isFinite() && sample.speedMps > 0 &&
-            sample.timestampNs > 0 && nowNs >= sample.timestampNs &&
-            nowNs - sample.timestampNs <= 2_500_000_000L
+        val DEFAULT_RPM_POINTS = listOf(1000.0, 2000.0, 3000.0)
     }
 }
