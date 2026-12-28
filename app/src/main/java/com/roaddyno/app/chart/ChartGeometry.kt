@@ -11,7 +11,7 @@ object ChartGeometry {
         require(value.isFinite() && value >= 0)
         if (value == 0.0) return 1.0
         val exponent = kotlin.math.floor(kotlin.math.log10(value)).toInt()
-        val base = 10.0.pow(exponent)
+        val base = kotlin.math.pow(10.0, exponent.toDouble())
         val fraction = value / base
         val niceFraction = when {
             fraction <= 1.0 -> 1.0
@@ -25,11 +25,11 @@ object ChartGeometry {
 
     data class Axis(val min: Double, val max: Double, val offsetPx: Float, val sizePx: Float) {
         fun project(value: Double): Float =
-            offsetPx + ((value - min) / (max - min)) * sizePx
+            (offsetPx + ((value - min) / (max - min)) * sizePx).toFloat()
 
         /** For Y axes: pixel 0 is at the top, so values grow downwards. */
         fun projectY(value: Double): Float =
-            offsetPx + sizePx - ((value - min) / (max - min)) * sizePx
+            (offsetPx + sizePx - ((value - min) / (max - min)) * sizePx).toFloat()
     }
 
     /** X axis from 0 (or data minimum for RPM) to a nice ceiling of the data maximum. */

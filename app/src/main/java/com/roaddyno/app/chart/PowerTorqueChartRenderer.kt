@@ -40,10 +40,10 @@ object PowerTorqueChartRenderer {
         val useRpm = config.calibration != null
         val xValues = result.points.map { if (useRpm) it.rpm ?: it.speedKmh else it.speedKmh }
         val torquePoints = result.points.mapNotNull { p ->
-            p.correctedTorqueNm?.let { t -> (if (useRpm) p.rpm else p.speedKmh.toDouble()) to t }
+            p.correctedTorqueNm?.let { t -> (p.rpm ?: p.speedKmh) to t }
         }
         val powerPoints = result.points.mapNotNull { p ->
-            p.correctedPowerKw?.let { w -> (if (useRpm) p.rpm else p.speedKmh.toDouble()) to w }
+            p.correctedPowerKw?.let { w -> (p.rpm ?: p.speedKmh) to w }
         }
 
         val xAxis = ChartGeometry.xAxis(xValues.maxOrNull() ?: 1.0, MARGIN_LEFT, plotWidth)
