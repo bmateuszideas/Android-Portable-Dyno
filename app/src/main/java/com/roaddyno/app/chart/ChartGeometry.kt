@@ -11,7 +11,9 @@ object ChartGeometry {
         require(value.isFinite() && value >= 0)
         if (value == 0.0) return 1.0
         val exponent = kotlin.math.floor(kotlin.math.log10(value)).toInt()
-        val base = kotlin.math.pow(10.0, exponent.toDouble())
+        var base = 1.0
+        repeat(kotlin.math.abs(exponent)) { base *= 10.0 }
+        if (exponent < 0) base = 1.0 / base
         val fraction = value / base
         val niceFraction = when {
             fraction <= 1.0 -> 1.0
