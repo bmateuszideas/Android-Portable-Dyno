@@ -138,7 +138,7 @@ class MeasurementService : Service() {
             val buffer = mutableListOf<SpeedSample>()
             try {
                 source.start()
-                for (sample in source.samples) {
+                source.samples.collect { sample ->
                     buffer += sample
                     val stats = statistics.accept(sample)
                     mutableState.update {

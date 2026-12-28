@@ -38,7 +38,7 @@ class CalibrationViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             try {
                 newSource.start()
-                for (sample in newSource.samples) {
+                newSource.samples.collect { sample ->
                     if (sample.hasSpeed && sample.speedMps.isFinite()) {
                         mutableCurrentKmh.value = sample.speedMps * 3.6
                     }

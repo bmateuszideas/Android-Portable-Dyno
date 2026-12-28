@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.roaddyno.app.RoadDynoApp
 import com.roaddyno.app.data.SpeedSampleEntity
 import com.roaddyno.app.data.MeasurementRepository
+import com.roaddyno.app.data.toEntity
 import com.roaddyno.app.dyno.DynoEngine
 import com.roaddyno.app.dyno.DynoResult
 import com.roaddyno.app.dyno.RpmCalibration
@@ -52,7 +53,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableMessage = MutableStateFlow<String?>(null)
     val message = mutableMessage.asStateFlow()
 
-    private val mutableResults = mutableStateFlow<Map<Long, DynoResult>>(emptyMap())
+    private val mutableResults = MutableStateFlow<Map<Long, DynoResult>>(emptyMap())
 
     fun updateSetup(update: (SetupState) -> SetupState) {
         mutableSetup.value = update(mutableSetup.value)
@@ -134,7 +135,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val entities: List<SpeedSampleEntity> = withContext(Dispatchers.IO) {
                     repository.getSamples(sessionId).mapIndexed { index, sample ->
-                        com.roaddyno.app.data.toEntity(sample, sessionId, index)
+                        sample.toEntity(sessionId, index)
                     }
                 }
                 CsvExporter(getApplication()).export(uri, entities)
