@@ -28,8 +28,9 @@ class RpmCalibrationTest {
             )
         )
         val k = calibration.rpmPerKmh
+        val expected = (1000.0 / 30.0 + 2000.0 / 61.0 + 3000.0 / 90.0) / 3.0
+        assertEquals(expected, k, 1e-9)
         assertEquals(k * 72.0, calibration.rpmAt(72.0), 1e-9)
-        assertEquals(33.333, k, 0.01)
     }
 
     @Test
