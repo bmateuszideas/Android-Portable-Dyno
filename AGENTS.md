@@ -19,6 +19,7 @@ An Android road dyno: it measures engine torque/power during real driving using 
 - `dyno/` contains pure physics/calibration logic with **no Android dependencies** — it must stay unit-testable on the JVM.
 - `gnss/` adapts Android LocationManager to `SpeedSource`. Vehicle speed comes **only** from the GPS provider's `Location.speed`.
 - `service/` owns the recording state machine (foreground service).
+- `chart/` renders the result chart: `ChartGeometry` is pure JVM math (axis ranges/projection, unit-tested); `PowerTorqueChartRenderer` draws torque [Nm] and power [kW] as two lines vs RPM (or speed) using android.graphics only — **no chart-library dependencies**; `ChartPngSaver` writes PNG to `Pictures/RoadDyno/` via MediaStore.
 - `data/` is Room; `export/` writes CSVs; `replay/` re-feeds recorded samples through `SpeedSource`.
 
 ## Physics rules (do not violate)

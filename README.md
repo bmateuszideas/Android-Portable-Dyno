@@ -34,6 +34,7 @@ DIN-corrected curve is shown on the result screen and in the exported dyno CSV.
 - Live recording view: current speed, sampling rate, gap/anomaly statistics, distance.
 - Session history stored locally (Room), CSV export of **raw samples** and a separate CSV of the **derived dyno curve**.
 - Replay of recorded runs (realtime or max speed) for offline analysis and testing.
+- **Chart of torque and power vs engine RPM** (two lines, corrected values after coast-down losses), rendered without external chart libraries and saveable as **PNG into `Pictures/RoadDyno/`** (gallery-visible, shareable by e-mail).
 
 ## Tech stack
 
