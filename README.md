@@ -1,6 +1,6 @@
 # Android Road Dyno v0.1
 
-Android GNSS logger for testing the real speed sample stream on a Samsung Galaxy S25. It uses `LocationManager.GPS_PROVIDER`, `Location.speed`, and `Location.elapsedRealtimeNanos`.
+A project of Android App for testing the real speed sample stream on a Samsung Galaxy S25. It uses `LocationManager.GPS_PROVIDER`, `Location.speed`, and `Location.elapsedRealtimeNanos`.
 
 ## Build
 
