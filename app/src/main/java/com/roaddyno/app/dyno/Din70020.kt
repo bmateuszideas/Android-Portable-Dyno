@@ -27,8 +27,9 @@ object Din70020 {
      */
     fun correctionFactor(pressureMbar: Double, temperatureCelsius: Double): Double {
         require(pressureMbar.isFinite() && pressureMbar > 0) { "Ciśnienie musi być dodatnie [mbar]." }
-        require(temperatureCelsius.isFinite() && temperatureCelsius > -273.15) { "Nieprawidłowa temperatura." }
-        val tK = temperatureCelsius + 273.15
+        require(temperatureCelsius.isFinite() && temperatureCelsius > -273.0) { "Nieprawidłowa temperatura." }
+        // Per the norm formula: T [K] = 273 + t [°C], reference T0 = 293 K (20 °C).
+        val tK = temperatureCelsius + 273.0
         return (REFERENCE_PRESSURE_MBAR / pressureMbar) * (tK / REFERENCE_TEMPERATURE_K).pow(TEMPERATURE_EXPONENT)
     }
 

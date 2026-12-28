@@ -25,7 +25,7 @@ class Din70020Test {
     fun colderAirDecreasesFactor() {
         // Colder, denser air -> measured power already higher -> k < 1; exponent 0.5 per DIN 70020
         val k = Din70020.correctionFactor(1013.0, 5.0)
-        val expected = kotlin.math.sqrt(278.15 / 293.0) // (T/T0)^0.5 per DIN 70020
+        val expected = kotlin.math.sqrt(278.0 / 293.0) // (273+5)/293, exponent 0.5 per DIN 70020
         assertEquals(expected, k, 1e-9)
         org.junit.Assert.assertTrue(k < 1.0)
     }
@@ -34,7 +34,7 @@ class Din70020Test {
     fun hotDayIncreasesFactor() {
         val k = Din70020.correctionFactor(1013.0, 35.0)
         org.junit.Assert.assertTrue(k > 1.0)
-        assertEquals((308.15 / 293.0).let { kotlin.math.sqrt(it) }, k, 1e-9)
+        assertEquals(kotlin.math.sqrt(308.0 / 293.0), k, 1e-9)
     }
 
     @Test
